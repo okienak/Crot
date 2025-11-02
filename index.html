@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>NoteVault — Catatan Aman (dengan Unlock Link)</title>
+  <style>
+    * { box-sizing: border-box; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; }
+    :root{
+      --bg1:#4facfe; --bg2:#00f2fe; --primary:#0078ff; --danger:#f44;
+      --card-bg:#fff; --muted:#666;
+    }
+    html,body{height:100%;margin:0;}
+    body{
+      background: linear-gradient(135deg,var(--bg1),var(--bg2));
+      display:flex;align-items:center;justify-content:center;padding:20px;
+      color:#222;
+    }
+    .container{
+      width:100%; max-width:760px; background:var(--card-bg);
+      border-radius:16px; padding:28px; box-shadow:0 12px 40px rgba(6,20,40,0.18);
+    }
+    h1{margin:0 0 6px; font-size:28px;}
+    p.subtitle{margin:0 0 18px; color:var(--muted);}
+    .row{display:flex; gap:12px; align-items:center;}
+    .col{flex:1;}
+    input[type="email"], input[type="password"], textarea, input[type="text"]{
+      width:100%; padding:12px 14px; border-radius:10px; border:1px solid #e6e9ee;
+      font-size:15px; outline:none; transition:box-shadow .15s;
+    }
+    textarea{min-height:140px; resize:vertical;}
+    input:focus, textarea:focus{box-shadow:0 4px 18px rgba(0,120,255,0.12); border-color:rgba(0,120,255,0.2);}
+    .btn{
+      background:var(--primary); color:#fff; padding:10px 14px; border-radius:10px; border:0; cursor:pointer;
+      font-weight:600; display:inline-flex; gap:8px; align-items:center;
+    }
+    .btn.ghost{background:transparent; color:var(--primary); border:1px solid rgba(0,120,255,0.12);}
+    .btn.danger{background:var(--danger);}
+    .hidden{display:none;}
+    .note-card{
+      border-radius:12px; padding:16px; background:linear-gradient(180deg,#fbfdff,#f7fbff); border:1px solid #eef6ff;
+      text-align:left; margin-top:14px;
+    }
+    .note-display{white-space:pre-wrap; color:#111; font-size:15px;}
+    .share-area{margin-top:12px;}
+    #share-link{width:100%; padding:10px 12px; border-radius:8px; border:1px solid #e6e9ee;}
+    .link-locked{
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      padding:10px; border-radius:8px; background:#fff7eb; border:1px solid #ffe7c7; color:#8a5a00; margin-top:10px;
+    }
+    .share-anchor{ margin-top:10px; display:inline-block; color:#2563eb; text-decoration:underline; font-weight:600; }
+    footer{color:#fff; text-align:center; margin-top:18px; font-size:13px;}
+    .small{font-size:13px; color:var(--muted);}
+    .top-right{float:right;}
+    @media (max-width:560px){
+      .row{flex-direction:column;}
+      .top-right{float:none;}
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- LOGIN -->
+    <div id="login-page">
+      <div class="row" style="align-items:center; margin-bottom:8px;">
+        <div>
+          <h1>🔐 NoteVault</h1>
+          <p class="subtitle">Masuk untuk menulis & unlock tautan.</p>
+        </div>
+        <div class="top-right small">Mode lokal — data tersimpan di browser</div>
+      </div>
+
+      <div style="max-width:480px;">
+        <input id="email" type="email" placeholder="Email" />
+        <input id="password" type="password" placeholder="Password" />
+        <div style="display:flex; gap:10px; margin-top:10px;">
+          <button id="login-btn" class="btn">Masuk</button>
+          <button id="demo-btn" class="btn ghost" title="Isi otomatis akun demo">Isi Demo</button>
+        </div>
+        <p class="small" style="margin-top:10px;">(Ganti akun di bagian kode JS pada baris OWNER jika mau akun khusus.)</p>
+      </div>
+    </div>
+
+    <!-- NOTE PAGE -->
+    <div id="note-page" class="hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+        <div>
+          <h1>📝 NoteVault</h1>
+          <p class="subtitle">Catatan milik <strong id="user-name"></strong></p>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button id="logout-btn" class="btn danger">Keluar</button>
+        </div>
+      </div>
+
+      <!-- NEW / EDIT AREA -->
+      <div id="new-note" style="margin-top:14px;">
+        <textarea id="note-input" placeholder="Tulis catatanmu di sini..."></textarea>
+        <div style="display:flex; gap:8px; margin-top:10px;">
+          <button id="save-btn" class="btn">Simpan Catatan</button>
+          <button id="clear-btn" class="btn ghost">Bersihkan</button>
+        </div>
+      </div>
+
+      <!-- SAVED NOTE -->
+      <div id="saved-note" class="note-card hidden">
+        <h3 style="margin:0 0 6px;">Catatan Tersimpan</h3>
+        <div id="note-display" class="note-display"></div>
+
+        <div class="share-area">
+          <label class="small">Tautan berbagi (aman sampai di-unlock):</label>
+          <input id="share-link" readonly />
+          <div id="link-locked" class="link-locked" style="margin-top:10px;">
+            <div>🔒 Tautan terkunci — tekan <strong>Unlock</strong> agar jadi link biru yang bisa diklik.</div>
+            <div style="display:flex; gap:8px;">
+              <button id="unlock-btn" class="btn ghost">Unlock</button>
+              <button id="copy-btn" class="btn">📋 Salin</button>
+            </div>
+          </div>
+
+          <!-- clickable anchor (hidden until unlock) -->
+          <div id="link-unlocked-area" class="hidden" style="margin-top:8px;">
+            <a id="share-anchor" class="share-anchor" href="#" target="_blank" rel="noopener">Buka tautan ini (klik)</a>
+            <div class="small" style="margin-top:8px;">Tautan terbuka akan membuka halaman catatan (mode baca/akses publik).</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer>© 2026 Okienak. — fitur unlock link aktif.</footer>
+  </div>
+
+  <script>
+    /**********************
+     * KONFIGURASI AKUN
+     * Ganti isi OWNER.email / OWNER.password sesuai kebutuhan.
+     **********************/
+    const OWNER = {
+      email: "Okienak",   
+      password: "ipulapik999#"    
+    };
+
+    // Elemen
+    const loginPage = document.getElementById("login-page");
+    const notePage = document.getElementById("note-page");
+    const loginBtn = document.getElementById("login-btn");
+    const demoBtn = document.getElementById("demo-btn");
+    const emailInput = document.getElementById("email");
+    const passInput = document.getElementById("password");
+    const userName = document.getElementById("user-name");
+
+    const saveBtn = document.getElementById("save-btn");
+    const clearBtn = document.getElementById("clear-btn");
+    const noteInput = document.getElementById("note-input");
+    const noteDisplay = document.getElementById("note-display");
+    const savedNote = document.getElementById("saved-note");
+    const newNote = document.getElementById("new-note");
+
+    const shareLinkInput = document.getElementById("share-link");
+    const copyBtn = document.getElementById("copy-btn");
+    const unlockBtn = document.getElementById("unlock-btn");
+    const linkLocked = document.getElementById("link-locked");
+    const linkUnlockedArea = document.getElementById("link-unlocked-area");
+    const shareAnchor = document.getElementById("share-anchor");
+
+    const logoutBtn = document.getElementById("logout-btn");
+
+    // helper: set logged state in localStorage
+    function setLoggedIn(flag) { localStorage.setItem("notevault_loggedIn",""+(flag?1:0)); }
+    function isLoggedIn(){ return localStorage.getItem("notevault_loggedIn")==="1"; }
+
+    // Generate ID and save note
+    function saveNote(text){
+      const id = Date.now().toString(36);
+      localStorage.setItem(`nv_note_${id}`, text);
+      return id;
+    }
+
+    // Display saved note block (common)
+    function showSavedNoteById(id){
+      const saved = localStorage.getItem(`nv_note_${id}`);
+      if(!saved) return false;
+      newNote.classList.add("hidden");
+      savedNote.classList.remove("hidden");
+      noteDisplay.textContent = saved;
+      const link = `${window.location.origin}${window.location.pathname}?id=${encodeURIComponent(id)}`;
+      shareLinkInput.value = link;
+      // reset lock state (locked by default)
+      linkLocked.classList.remove("hidden");
+      linkUnlockedArea.classList.add("hidden");
+      // set anchor href (but hidden until unlock)
+      shareAnchor.href = link;
+      return true;
+    }
+
+    // On load: check URL param id OR logged in
+    window.addEventListener("load", ()=>{
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get("id");
+      const logged = isLoggedIn();
+
+      if(id){
+        // Jika buka lewat id (share link/public view): tampilkan halaman notePage tetapi input disabled kecuali login owner
+        loginPage.classList.add("hidden");
+        notePage.classList.remove("hidden");
+        userName.textContent = OWNER.email;
+        const ok = showSavedNoteById(id);
+        if(!ok){
+          noteDisplay.textContent = "Catatan tidak ditemukan.";
+          linkLocked.classList.add("hidden");
+          linkUnlockedArea.classList.add("hidden");
+        } else {
+          // jika belum login -> nonaktifkan tombol save & input
+          if(!logged){
+            saveBtn.disabled = true;
+            noteInput.disabled = true;
+            saveBtn.classList.add("ghost");
+          } else {
+            saveBtn.disabled = false;
+            noteInput.disabled = false;
+            saveBtn.classList.remove("ghost");
+          }
+        }
+        // hide new-note when viewing direct link (we already hide in showSavedNoteById)
+      } else if(logged){
+        // Jika sudah login, langsung ke halaman note
+        loginPage.classList.add("hidden");
+        notePage.classList.remove("hidden");
+        userName.textContent = OWNER.email;
+      } else {
+        // Default: show login page
+        loginPage.classList.remove("hidden");
+        notePage.classList.add("hidden");
+      }
+    });
+
+    // Login handler
+    loginBtn.addEventListener("click", ()=>{
+      const em = emailInput.value.trim();
+      const pw = passInput.value.trim();
+      if(em === OWNER.email && pw === OWNER.password){
+        setLoggedIn(true);
+        alert("Login berhasil!");
+        loginPage.classList.add("hidden");
+        notePage.classList.remove("hidden");
+        userName.textContent = OWNER.email;
+        // enable inputs
+        saveBtn.disabled = false;
+        noteInput.disabled = false;
+      } else {
+        alert("Email atau password salah!");
+      }
+    });
+
+    // Demo-fill button (mempermudah coba)
+    demoBtn.addEventListener("click", ()=>{
+      emailInput.value = OWNER.email;
+      passInput.value = OWNER.password;
+    });
+
+    // Save note
+    saveBtn.addEventListener("click", ()=>{
+      if(!isLoggedIn()){
+        return alert("Kamu harus login agar bisa menyimpan atau mengedit catatan.");
+      }
+      const text = noteInput.value.trim();
+      if(!text) return alert("Tulis catatan dulu!");
+      const id = saveNote(text);
+      showSavedNoteById(id);
+      alert("Catatan tersimpan — tautan dibuat dan terkunci secara default.");
+    });
+
+    // Clear note input (hanya di new-note)
+    clearBtn.addEventListener("click", ()=>{
+      if(!confirm("Bersihkan teks?")) return;
+      noteInput.value = "";
+    });
+
+    // Unlock button: hanya pemilik (login) dapat menekan untuk menampilkan link biru yang diklik
+    unlockBtn.addEventListener("click", ()=>{
+      if(!isLoggedIn()){
+        return alert("Hanya pemilik akun yang bisa unlock tautan.");
+      }
+      // tampilkan anchor
+      linkLocked.classList.add("hidden");
+      linkUnlockedArea.classList.remove("hidden");
+      // fokus ke anchor agar pengunjung melihat
+      shareAnchor.focus();
+    });
+
+    // Copy link
+    copyBtn.addEventListener("click", ()=>{
+      shareLinkInput.select();
+      try {
+        document.execCommand("copy");
+        copyBtn.textContent = "✅ Disalin!";
+        setTimeout(()=> copyBtn.textContent = "📋 Salin", 1600);
+      } catch(e){
+        alert("Tidak bisa menyalin otomatis. Salin manual tautan di kotak.");
+      }
+    });
+
+    // Logout
+    logoutBtn.addEventListener("click", ()=>{
+      setLoggedIn(false);
+      // kembali ke root tanpa params
+      location.href = window.location.pathname;
+    });
+  </script>
+</body>
+</html>
